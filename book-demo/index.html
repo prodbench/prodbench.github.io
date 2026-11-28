@@ -85,7 +85,7 @@
                       <label class="form-label" for="demo-phone">Phone</label>
                       <input class="form-control form-control-lg" type="tel" id="demo-phone" name="phone" placeholder="Enter your phone number" autocomplete="tel">
                     </div>
-                    <div id="demo-error" class="alert alert-danger d-none" role="alert"><div class="alert-message">Something went wrong. Please try again or email <a href="mailto:hello@prodbench.com">hello@prodbench.com</a>.</div></div>
+                    <div id="demo-error" class="alert alert-danger d-none" role="alert"><div class="alert-message"><span id="demo-error-text">Something went wrong.</span> Please try again or email <a href="mailto:hello@prodbench.com">hello@prodbench.com</a>.</div></div>
                     <div class="d-grid gap-2 mt-3">
                       <button type="submit" id="demo-submit" class="btn btn-lg btn-primary">Book a demo</button>
                     </div>
@@ -113,6 +113,7 @@
         var form = document.getElementById('demo-form');
         var submitBtn = document.getElementById('demo-submit');
         var errorBox = document.getElementById('demo-error');
+        var errorText = document.getElementById('demo-error-text');
         var successBox = document.getElementById('demo-success');
         var btnLabel = submitBtn.innerHTML;
 
@@ -147,12 +148,24 @@
             body: JSON.stringify(payload)
           })
             .then(function (res) {
-              if (!res.ok) throw new Error('HTTP ' + res.status);
+              if (!res.ok) {
+                // Use the server's first error message if it sends { errors: ["..."] }
+                return res.json().catch(function () { return null; }).then(function (data) {
+                  var err = new Error('HTTP ' + res.status);
+                  if (data && Array.isArray(data.errors) && typeof data.errors[0] === 'string' && data.errors[0].trim()) {
+                    err.userMessage = data.errors[0].trim();
+                  }
+                  throw err;
+                });
+              }
               form.classList.add('d-none');
               successBox.classList.remove('d-none');
               if (window.posthog && posthog.capture) posthog.capture('demo_requested');
             })
-            .catch(function () {
+            .catch(function (err) {
+              var msg = (err && err.userMessage) || 'Something went wrong.';
+              if (!/[.!?]$/.test(msg)) msg += '.';
+              errorText.textContent = msg;
               errorBox.classList.remove('d-none');
               setSubmitting(false);
             });
